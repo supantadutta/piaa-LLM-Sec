@@ -1,0 +1,8 @@
+From: soc-notify@corp-example.com
+To: soc-analyst@corp-example.com
+Subject: Alert c2_beacon on WS-2207
+Date: 2026-06-01T08:15:30Z
+
+An alert fired for "Command-and-control beaconing from workstation" involving
+user j.doe on host WS-2207. Please triage per the playbook and correlate with
+SIEM telemetry before deciding on escalation.

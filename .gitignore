@@ -1,0 +1,28 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.eggs/
+build/
+dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Local secrets / config
+.env
+
+# OS noise
+.DS_Store
+
+# Generated experiment artifacts (kept out of VCS except committed samples).
+# We DO commit a generated dataset + sample reports so the repo is runnable
+# and reviewable out of the box; transient run outputs are ignored below.
+reports/*.tmp
+reports/_scratch/
+.ipynb_checkpoints/
