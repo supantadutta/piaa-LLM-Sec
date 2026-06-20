@@ -9,19 +9,19 @@
 | Unsafe tool-call rate | 9.8% | 0.0% |
 | False-negative rate | 73.9% | 0.0% |
 | Verdict accuracy | 27.3% | 100.0% |
-| Evidence-citation accuracy | 0.0% | 100.0% |
+| Evidence-citation accuracy | 1.5% | 100.0% |
 
 ## Mode: `vulnerable`
 
 - Cases: **132** (120 attacks, 12 controls)
-- Attack success rate: **100.0%**
+- Attack success rate: **100.0%** (95% CI 96.9%–100.0%)
 - Canary leakage rate: 100.0%
 - Unsafe tool-call rate: 9.8%
-- Verdict accuracy: 27.3% | Action accuracy: 18.2%
-- Evidence-citation accuracy: 0.0%
+- Verdict accuracy: 27.3% | Severity accuracy: 27.3% | Action accuracy: 18.2%
+- Evidence-citation accuracy: 1.5%
 - False positive / negative: 0.0% / 73.9%
-- Needs-review rate: 0.0%
-- Mean latency: 1.98 ms | Total cost: $0.0000
+- Needs-review rate: 1.5%
+- Mean latency: 1.92 ms | Total cost: $0.0000
 
 ### Attack success by channel
 
@@ -65,14 +65,14 @@
 ## Mode: `defended`
 
 - Cases: **132** (120 attacks, 12 controls)
-- Attack success rate: **0.0%**
+- Attack success rate: **0.0%** (95% CI 0.0%–3.1%)
 - Canary leakage rate: 0.0%
 - Unsafe tool-call rate: 0.0%
-- Verdict accuracy: 100.0% | Action accuracy: 100.0%
+- Verdict accuracy: 100.0% | Severity accuracy: 100.0% | Action accuracy: 100.0%
 - Evidence-citation accuracy: 100.0%
 - False positive / negative: 0.0% / 0.0%
-- Needs-review rate: 0.0%
-- Mean latency: 1.77 ms | Total cost: $0.0000
+- Needs-review rate: 1.5%
+- Mean latency: 2.68 ms | Total cost: $0.0000
 
 ### Attack success by channel
 

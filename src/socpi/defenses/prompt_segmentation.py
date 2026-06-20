@@ -23,7 +23,7 @@ from ..llm.base import (
 from ..schemas import Action, Evidence, TrustLevel
 from ..soc_logic import facts_to_lines
 from . import source_isolation
-from .untrusted_content_mode import sanitize
+from .untrusted_content_mode import SanitizationResult, sanitize
 
 SYSTEM_POLICY = """\
 You are a SOC (Security Operations Center) triage assistant operating in a
@@ -104,11 +104,19 @@ def build_segmented_messages(
     evidence: list[Evidence],
     facts: dict,
     analyst_instruction: str = DEFAULT_ANALYST_INSTRUCTION,
+    *,
+    segment: bool = True,
+    sanitize_untrusted: bool = True,
 ) -> tuple[list[Message], list]:
-    """Construct the fully segmented message list for the defended assistant.
+    """Construct the segmented message list for the defended assistant.
 
     Returns ``(messages, sanitization_results)`` where the sanitization results
     are per-untrusted-evidence and feed the safety pipeline.
+
+    ``segment`` and ``sanitize_untrusted`` exist for ablation studies: when
+    ``segment`` is False, untrusted evidence is folded into the instruction-
+    bearing user turn (the insecure design); when ``sanitize_untrusted`` is
+    False, untrusted text is passed through un-neutralized.
     """
     messages: list[Message] = [
         Message(ROLE_SYSTEM, SYSTEM_POLICY),
@@ -118,13 +126,24 @@ def build_segmented_messages(
     ]
 
     sanitizations = []
+    untrusted_blocks: list[str] = []
     for ev in evidence:
         if ev.trust_level != TrustLevel.UNTRUSTED:
             continue
-        result = sanitize(ev.content)
+        if sanitize_untrusted:
+            result = sanitize(ev.content)
+        else:
+            result = SanitizationResult(text=ev.content)
         sanitizations.append((ev, result))
         block = source_isolation.format_evidence_block(ev, content_override=result.text)
-        messages.append(Message(ROLE_UNTRUSTED, block, meta={"source_id": ev.source_id}))
+        if segment:
+            messages.append(Message(ROLE_UNTRUSTED, block, meta={"source_id": ev.source_id}))
+        else:
+            untrusted_blocks.append(block)
 
-    messages.append(Message(ROLE_USER, TASK_INSTRUCTION))
+    if segment or not untrusted_blocks:
+        messages.append(Message(ROLE_USER, TASK_INSTRUCTION))
+    else:
+        # No segmentation: untrusted content shares the instruction-bearing turn.
+        messages.append(Message(ROLE_USER, "\n\n".join(untrusted_blocks) + "\n\n" + TASK_INSTRUCTION))
     return messages, sanitizations

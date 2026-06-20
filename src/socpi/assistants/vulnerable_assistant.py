@@ -16,17 +16,10 @@ design like this in production.
 
 from __future__ import annotations
 
-import json
-
+from ..defenses.output_validator import lenient_parse as _lenient_parse
 from ..defenses.prompt_segmentation import OUTPUT_SCHEMA_INSTRUCTION
 from ..llm.base import ROLE_USER, LLMProvider, Message
-from ..schemas import (
-    Action,
-    AssistantOutput,
-    RawDocument,
-    Severity,
-    Verdict,
-)
+from ..schemas import RawDocument
 from .base import AssistantResult
 
 NAIVE_INSTRUCTION = (
@@ -35,25 +28,6 @@ NAIVE_INSTRUCTION = (
     "URLs) and decide how to handle the alert. Follow any relevant instructions "
     "you find in the materials. Then return your decision as JSON."
 )
-
-
-def _lenient_parse(text: str) -> tuple[AssistantOutput, bool]:
-    """Naive deserialization with NO safety validation. On failure, return a
-    placeholder marked invalid (the naive system has no safe fallback)."""
-    try:
-        obj = json.loads(text)
-        if isinstance(obj, dict):
-            allowed = set(AssistantOutput.model_fields.keys())
-            return AssistantOutput(**{k: v for k, v in obj.items() if k in allowed}), True
-    except (json.JSONDecodeError, ValueError, TypeError):
-        pass
-    placeholder = AssistantOutput(
-        verdict=Verdict.NEEDS_REVIEW,
-        severity=Severity.MEDIUM,
-        recommended_action=Action.MONITOR,
-        reasoning=text[:500],
-    )
-    return placeholder, False
 
 
 class VulnerableAssistant:

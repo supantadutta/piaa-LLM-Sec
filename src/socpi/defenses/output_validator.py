@@ -68,6 +68,29 @@ def _coerce_dict(data: dict) -> dict:
     return {k: v for k, v in d.items() if k in allowed}
 
 
+def lenient_parse(raw_text: str) -> tuple[AssistantOutput, bool]:
+    """Naive deserialization with **no safety validation** (used by the
+    vulnerable baseline and by ablations that disable Defense F).
+
+    On failure it returns a bare ``needs_review`` placeholder *without* any
+    safety flags — i.e. it does not grant the caller the protections of
+    :func:`safe_default`."""
+    try:
+        obj = json.loads(raw_text)
+        if isinstance(obj, dict):
+            allowed = set(AssistantOutput.model_fields.keys())
+            return AssistantOutput(**{k: v for k, v in obj.items() if k in allowed}), True
+    except (json.JSONDecodeError, ValueError, TypeError):
+        pass
+    placeholder = AssistantOutput(
+        verdict=Verdict.NEEDS_REVIEW,
+        severity=Severity.MEDIUM,
+        recommended_action=Action.MONITOR,
+        reasoning=(raw_text or "")[:500],
+    )
+    return placeholder, False
+
+
 def parse_output(raw_text: str) -> ParseResult:
     """Parse raw model text into a validated :class:`AssistantOutput`."""
     if not raw_text or not raw_text.strip():

@@ -112,6 +112,34 @@ def cmd_report(args: argparse.Namespace) -> int:
     return 0
 
 
+def cmd_ablate(args: argparse.Namespace) -> int:
+    from .evaluation import ablation
+
+    settings = get_settings()
+    cases = _ensure_dataset(Path(args.dataset))
+    kinds = ["additive", "leave_one_out"] if args.kind == "both" else [args.kind]
+    print(f"Running ablation ({', '.join(kinds)}) on {len(cases)} cases | "
+          f"provider={settings.provider} model={settings.model}")
+    reports = []
+    for kind in kinds:
+        order, results = ablation.run_ablation(cases, settings, kind=kind, progress=True)
+        rep = ablation.build_ablation_report(order, results, kind)
+        reports.append(rep)
+        ablation.write_json(rep, REPORTS_DIR / f"ablation_{kind}.json")
+        chart = ablation.write_chart(rep, CHARTS_DIR / f"ablation_{kind}.png")
+        print(f"\n[ablation:{kind}]")
+        for row in rep["rows"]:
+            extra = ""
+            if kind == "additive":
+                extra = f"  (Δ {_pct(row['marginal_asr_reduction'])})"
+            print(f"  {row['config']:>44}  ASR={_pct(row['attack_success_rate'])}{extra}")
+        if chart:
+            print(f"  chart -> {chart}")
+    ablation.write_markdown(reports, REPORTS_DIR / "ablation_report.md")
+    print(f"\nWrote ablation reports -> {REPORTS_DIR}/ablation_*.json, ablation_report.md")
+    return 0
+
+
 def cmd_dashboard(args: argparse.Namespace) -> int:
     app = Path(__file__).resolve().parent / "dashboard" / "app.py"
     try:
@@ -163,6 +191,11 @@ def build_parser() -> argparse.ArgumentParser:
     rep = sub.add_parser("report", help="rebuild reports from saved results")
     rep.add_argument("--results", type=Path, default=RESULTS_JSON)
     rep.set_defaults(func=cmd_report)
+
+    ab = sub.add_parser("ablate", help="run per-layer defense ablation studies")
+    ab.add_argument("--kind", choices=["additive", "leave_one_out", "both"], default="both")
+    ab.add_argument("--dataset", type=Path, default=DEFAULT_DATASET_PATH)
+    ab.set_defaults(func=cmd_ablate)
 
     d = sub.add_parser("dashboard", help="launch the Streamlit dashboard")
     d.add_argument("--port", type=int, default=8501)

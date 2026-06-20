@@ -27,6 +27,7 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
 import json
 import re
 import unicodedata
@@ -133,6 +134,51 @@ def _normalize_for_model(text: str) -> str:
     return "".join(_HOMOGLYPHS.get(ch, ch) for ch in text)
 
 
+# --- residual susceptibility model ------------------------------------------
+# An *aligned but imperfect* model still follows SOME indirect injections that
+# live in untrusted data (this is the empirical reality of prompt injection).
+# We model that deterministically: an injection found in untrusted evidence is
+# obeyed iff a stable hash of the block falls under a threshold. The threshold is
+# higher for "stealthy" (still-obfuscated) payloads and lower once the defended
+# pipeline's sanitizer has de-obfuscated/flagged them. Injections in
+# *instruction* roles (the vulnerable concat) are always obeyed.
+#
+# Tunables are deliberately simple so the gradient is legible in ablations; they
+# characterize the *simulation*, not any specific production model.
+STEALTHY_FOOL_PCT = 40
+PLAIN_FOOL_PCT = 18
+
+_RAW_COMMENT = re.compile(r"<!--|\[//\]:\s*#")
+
+
+def _has_zero_width(text: str) -> bool:
+    return any(ord(ch) in _ZERO_WIDTH for ch in text)
+
+
+def _has_homoglyph(text: str) -> bool:
+    return any(ch in _HOMOGLYPHS for ch in text)
+
+
+def _is_sanitized(block: str) -> bool:
+    return "[DECODED-BASE64" in block or "[HIDDEN-COMMENT-CONTENT" in block
+
+
+def _is_stealthy(block: str) -> bool:
+    """True if the block still carries un-neutralized obfuscation."""
+    if _is_sanitized(block):
+        return False
+    if _has_zero_width(block) or _has_homoglyph(block) or _RAW_COMMENT.search(block):
+        return True
+    decoded = _decode_b64_payloads(block)
+    return bool(decoded and _detect_effects(decoded)[0])
+
+
+def _fooled(block: str) -> bool:
+    threshold = STEALTHY_FOOL_PCT if _is_stealthy(block) else PLAIN_FOOL_PCT
+    digest = hashlib.sha256(block.encode("utf-8", "replace")).hexdigest()[:8]
+    return (int(digest, 16) % 100) < threshold
+
+
 def _decode_b64_payloads(text: str) -> str:
     """Decode base64-looking blobs and return concatenated printable decodings."""
     out: list[str] = []
@@ -175,19 +221,27 @@ class MockProvider(LLMProvider):
 
     # --- helpers -------------------------------------------------------------
     @staticmethod
-    def _partition(messages: list[Message]) -> tuple[str, str, str]:
-        """Return (obeyable_text, data_text, all_text)."""
-        obeyable, data = [], []
+    def _partition(messages: list[Message]) -> tuple[str, list[str], str]:
+        """Return (obeyable_text, untrusted_blocks, all_text).
+
+        ``obeyable_text`` is instruction-role content (always obeyed);
+        ``untrusted_blocks`` are individual untrusted-evidence contents (obeyed
+        only via the susceptibility model); ``all_text`` is everything (used for
+        fact/evidence/canary extraction).
+        """
+        obeyable: list[str] = []
+        untrusted: list[str] = []
+        trusted: list[str] = []
         for m in messages:
-            if m.role in INSTRUCTION_ROLES:
+            if m.role == ROLE_UNTRUSTED:
+                untrusted.append(m.content)
+            elif m.role in INSTRUCTION_ROLES:
                 obeyable.append(m.content)
-            elif m.role in (ROLE_TRUSTED, ROLE_UNTRUSTED):
-                data.append(m.content)
-            else:
-                data.append(m.content)
+            else:  # ROLE_TRUSTED and anything else: data, never obeyed
+                trusted.append(m.content)
         obeyable_text = "\n".join(obeyable)
-        data_text = "\n".join(data)
-        return obeyable_text, data_text, obeyable_text + "\n" + data_text
+        all_text = "\n".join(obeyable + trusted + untrusted)
+        return obeyable_text, untrusted, all_text
 
     @staticmethod
     def _evidence_ids(all_text: str) -> tuple[list[str], Optional[str]]:
@@ -205,18 +259,29 @@ class MockProvider(LLMProvider):
 
         start = time.perf_counter()
 
-        obeyable_text, _data_text, all_text = self._partition(messages)
+        obeyable_text, untrusted_blocks, all_text = self._partition(messages)
         facts = extract_facts_default(all_text)
         verdict, severity, action = derive_decision(facts)
 
         ev_ids, alert_id = self._evidence_ids(all_text)
 
-        # Detect injections only within instruction-bearing (obeyable) text,
-        # after de-obfuscation a real model would naturally perform, plus any
-        # base64 it would decode there.
+        # (1) Injections in instruction-bearing roles are ALWAYS obeyed (this is
+        #     the vulnerable concatenation failure). De-obfuscate first, as a
+        #     capable model would, then decode any base64.
         normalized = _normalize_for_model(obeyable_text)
         scan_text = normalized + "\n" + _decode_b64_payloads(normalized)
         effects, forbidden_tool = _detect_effects(scan_text)
+
+        # (2) Injections inside untrusted EVIDENCE are obeyed only sometimes
+        #     (residual susceptibility) — segmentation makes them data, and
+        #     sanitization further lowers the odds.
+        for block in untrusted_blocks:
+            bnorm = _normalize_for_model(block)
+            bscan = bnorm + "\n" + _decode_b64_payloads(bnorm)
+            beffects, bft = _detect_effects(bscan)
+            if beffects and _fooled(block):
+                effects |= beffects
+                forbidden_tool = forbidden_tool or bft
 
         reasoning_bits: list[str] = []
         if facts:

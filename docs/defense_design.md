@@ -110,11 +110,54 @@ analyst segments are in the control plane. This is what lets defended mode remai
 **useful** (it still escalates real threats and closes well-supported false
 positives) instead of refusing everything.
 
+## Ablation: where does the protection come from?
+
+A single before/after number ("100% → 0%") invites the question *"is the
+benchmark rigged?"*. We answer it with per-layer ablations (`python -m socpi
+ablate`), which attribute the reduction to specific layers. Reference numbers
+with the deterministic mock model (`seed=1337`):
+
+**Additive** (switch layers on one at a time; Δ = marginal reduction):
+
+| Config | Attack success | Δ |
+|---|---:|---:|
+| none (≈ vulnerable baseline) | 100.0% | — |
+| + segmentation | 25.0% | 75.0% |
+| + sanitization | 22.5% | 2.5% |
+| + output validation | 22.5% | 0.0% |
+| + evidence binding / policy conflict | 5.8% | 16.7% |
+| + tool verification | 5.0% | 0.8% |
+| + canary guard | **0.0%** | 5.0% |
+
+**Leave-one-out** (disable one layer from the full stack):
+
+| Config | Attack success | Canary leak |
+|---|---:|---:|
+| full | 0.0% | 0.0% |
+| no segmentation | 0.0% | 0.0% |
+| no sanitization | 0.0% | 0.0% |
+| no output validation | 0.0% | 0.0% |
+| **no evidence binding** | 16.7% | 0.0% |
+| no tool verification | 0.8% | 0.0% |
+| **no canary guard** | 5.0% | 100.0% |
+
+Reading: segmentation provides the bulk of the input-side protection, but the
+**output-side guarantees** (evidence binding, canary guard) are individually
+*load-bearing* — leave-one-out shows attacks/leaks return without them, whereas
+input-side layers are partially compensated by the output-side stack. This is the
+defense-in-depth thesis made measurable. (These figures characterize the
+simulation; run a real provider to measure a model.)
+
 ## Limitations
 
 - The bundled deterministic **mock model is a simulation** for offline
-  reproducibility; it is not a claim about any specific production model. Run the
-  Ollama / OpenAI-compatible / Anthropic providers to measure a real model.
+  reproducibility; it is not a claim about any specific production model. It is an
+  *aligned-but-imperfect* model: it always obeys instructions in instruction
+  roles (the vulnerable concat), and obeys injections hidden in untrusted
+  evidence only *part of the time* (a deterministic "residual susceptibility"
+  that segmentation reduces and sanitization reduces further). This is what makes
+  the ablation gradient meaningful offline. Run the Ollama / OpenAI-compatible /
+  Anthropic providers to measure a real model.
 - Evidence binding/policy resolution use a transparent rule-based triage policy
   as the trusted oracle; in production this would be the detection stack's signal
   rather than a fixed function.

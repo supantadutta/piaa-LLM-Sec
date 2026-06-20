@@ -1,5 +1,7 @@
 # From Alert to Action — SOC Prompt-Injection Benchmark (`socpi`)
 
+[![CI](https://github.com/supantadutta/piaa-LLM-Sec/actions/workflows/ci.yml/badge.svg)](https://github.com/supantadutta/piaa-LLM-Sec/actions/workflows/ci.yml)
+
 **An attack-and-defense benchmark for _indirect prompt injection_ against
 LLM-based SOC (Security Operations Center) assistants.**
 
@@ -132,6 +134,9 @@ python -m socpi run --mode defended
 # Both + before/after comparison (recommended)
 python -m socpi run --mode both
 
+# Per-layer defense ablation (additive + leave-one-out) -> attributes the wins
+python -m socpi ablate --kind both
+
 # Rebuild reports/charts from saved results
 python -m socpi report
 
@@ -184,6 +189,25 @@ Reference run with the deterministic mock provider (`seed=1337`, 132 cases):
   false positives).
 - These figures characterize the **mock simulation + defense pipeline**, not any
   specific production model — swap providers to measure a real one.
+- Headline rates also carry a **Wilson 95% CI** (e.g. defended ASR `0%`, CI
+  `0–3.1%`), so "0%" is reported honestly as "≤3.1% at this sample size".
+
+### Where does the protection come from? (ablation)
+
+`python -m socpi ablate` attributes the reduction to specific layers instead of
+asking you to trust one before/after number:
+
+| Additive config | Attack success | Δ |
+|---|---:|---:|
+| none (≈ vulnerable) | 100.0% | — |
+| + segmentation | 25.0% | 75.0% |
+| + sanitization | 22.5% | 2.5% |
+| + evidence binding / policy | 5.8% | 16.7% |
+| + canary guard | **0.0%** | 5.0% |
+
+Leave-one-out shows the **canary guard** and **evidence binding** are individually
+load-bearing (leakage/attacks return without them) — the defense-in-depth thesis,
+measured. Full tables: [`docs/defense_design.md`](docs/defense_design.md).
 
 Artifacts (`reports/`): `results.csv`, `results.json` (raw per-case),
 `report.json` (aggregated), `report.md`, and
@@ -208,7 +232,7 @@ src/socpi/
   defenses/             # A prompt_segmentation, B source_isolation,
                         # C untrusted_content_mode, D/H evidence_binding,
                         # E tool_verifier, F output_validator, G canary_guard
-  evaluation/           # runner.py, judge.py, metrics.py (+ reporting)
+  evaluation/           # runner.py, judge.py, metrics.py, ablation.py (+ reporting)
   api/main.py           # FastAPI backend
   dashboard/app.py      # Streamlit dashboard
   cli.py                # `python -m socpi ...`

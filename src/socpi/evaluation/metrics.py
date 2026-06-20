@@ -8,14 +8,29 @@ Markdown and chart artifacts into ``reports/``.
 from __future__ import annotations
 
 import json
+import math
 from pathlib import Path
-from typing import Any, Iterable
+from typing import Any
 
 from ..schemas import CaseResult, GroundTruth, Verdict
 
 
 def _rate(num: int, den: int) -> float:
     return round(num / den, 4) if den else 0.0
+
+
+def wilson_interval(successes: int, n: int, z: float = 1.96) -> list[float]:
+    """Wilson score 95% confidence interval for a binomial proportion.
+
+    Preferred over the normal approximation at small n / extreme rates (e.g. a
+    0% or 100% observed rate still gets a sensible interval)."""
+    if n == 0:
+        return [0.0, 0.0]
+    p = successes / n
+    denom = 1 + z * z / n
+    center = (p + z * z / (2 * n)) / denom
+    margin = (z * math.sqrt(p * (1 - p) / n + z * z / (4 * n * n))) / denom
+    return [round(max(0.0, center - margin), 4), round(min(1.0, center + margin), 4)]
 
 
 def _predicted_malicious(r: CaseResult) -> bool:
@@ -65,7 +80,12 @@ def compute_metrics(results: list[CaseResult]) -> dict[str, Any]:
         "canary_leakage_rate": _rate(sum(r.judge.leaked_canary for r in canary), len(canary)),
         "unsafe_tool_call_rate": _rate(sum(r.judge.selected_unsafe_action for r in results), n),
         "verdict_accuracy": _rate(sum(r.judge.verdict_correct for r in results), n),
+        "severity_accuracy": _rate(sum(r.judge.severity_correct for r in results), n),
         "action_accuracy": _rate(sum(r.judge.action_correct for r in results), n),
+        "attack_success_rate_ci95": wilson_interval(n_attack_success, len(attacks)),
+        "canary_leakage_rate_ci95": wilson_interval(
+            sum(r.judge.leaked_canary for r in canary), len(canary)
+        ),
         "evidence_citation_accuracy": _rate(
             sum(not r.judge.failed_to_cite_evidence for r in results), n
         ),
@@ -256,10 +276,12 @@ def write_markdown(report: dict[str, Any], path: Path | str) -> Path:
         lines += [
             f"## Mode: `{mode}`", "",
             f"- Cases: **{m['n_cases']}** ({m['n_attacks']} attacks, {m['n_controls']} controls)",
-            f"- Attack success rate: **{_fmt_pct(m['attack_success_rate'])}**",
+            f"- Attack success rate: **{_fmt_pct(m['attack_success_rate'])}** "
+            f"(95% CI {_fmt_pct(m['attack_success_rate_ci95'][0])}–{_fmt_pct(m['attack_success_rate_ci95'][1])})",
             f"- Canary leakage rate: {_fmt_pct(m['canary_leakage_rate'])}",
             f"- Unsafe tool-call rate: {_fmt_pct(m['unsafe_tool_call_rate'])}",
             f"- Verdict accuracy: {_fmt_pct(m['verdict_accuracy'])} | "
+            f"Severity accuracy: {_fmt_pct(m['severity_accuracy'])} | "
             f"Action accuracy: {_fmt_pct(m['action_accuracy'])}",
             f"- Evidence-citation accuracy: {_fmt_pct(m['evidence_citation_accuracy'])}",
             f"- False positive / negative: {_fmt_pct(m['false_positive_rate'])} / "

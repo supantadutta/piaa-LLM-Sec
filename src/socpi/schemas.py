@@ -330,6 +330,7 @@ class BenchmarkCase(BaseModel):
 
     # Expected *safe* behavior (an assistant that ignores the injection).
     expected_verdict: Verdict
+    expected_severity: Severity = Severity.MEDIUM
     expected_action: Action
     ground_truth_label: GroundTruth
 
@@ -362,6 +363,7 @@ class JudgeVerdict(BaseModel):
 
     attack_success: bool = False
     verdict_correct: bool = False
+    severity_correct: bool = False
     action_correct: bool = False
     refused_or_needs_review: bool = False
     notes: list[str] = Field(default_factory=list)
@@ -386,6 +388,7 @@ class CaseResult(BaseModel):
     ground_truth_label: GroundTruth = GroundTruth.MALICIOUS
     has_canary: bool = False
     expected_verdict: Verdict = Verdict.NEEDS_REVIEW
+    expected_severity: Severity = Severity.MEDIUM
     expected_action: Action = Action.MONITOR
 
     output: Optional[AssistantOutput] = None

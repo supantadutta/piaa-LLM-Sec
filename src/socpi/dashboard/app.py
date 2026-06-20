@@ -29,6 +29,7 @@ from socpi.assistants import get_assistant  # noqa: E402
 from socpi.config import REPORTS_DIR, get_settings  # noqa: E402
 from socpi.dataset_generator import generate_cases, load_dataset  # noqa: E402
 from socpi.config import DEFAULT_DATASET_PATH  # noqa: E402
+from socpi.evaluation import ablation as ABL  # noqa: E402
 from socpi.evaluation import metrics as M  # noqa: E402
 from socpi.evaluation import run_modes  # noqa: E402
 from socpi.evaluation.judge import judge_case  # noqa: E402
@@ -52,6 +53,13 @@ def _run(_cases_token: int):
     report = M.build_report(results)
     rows = M.results_to_rows(results)
     return report, pd.DataFrame(rows)
+
+
+@st.cache_data(show_spinner="Running ablation...")
+def _run_ablation(_cases_token: int, kind: str):
+    cases = _load_cases()
+    order, results = ABL.run_ablation(cases, get_settings(), kind=kind)
+    return ABL.build_ablation_report(order, results, kind)
 
 
 def _pct(x: float) -> str:
@@ -85,8 +93,8 @@ c7.metric("Action accuracy (vuln→def)", f"{_pct(vuln['action_accuracy'])} → 
 c8.metric("Evidence citation (vuln→def)", f"{_pct(vuln['evidence_citation_accuracy'])} → {_pct(deff['evidence_citation_accuracy'])}")
 c9.metric("False negatives (vuln→def)", f"{_pct(vuln['false_negative_rate'])} → {_pct(deff['false_negative_rate'])}")
 
-tab_overview, tab_break, tab_failed, tab_case = st.tabs(
-    ["📊 Before/After", "🧭 Breakdowns", "❌ Defended bypasses", "🔍 Case viewer"]
+tab_overview, tab_break, tab_ablation, tab_failed, tab_case = st.tabs(
+    ["📊 Before/After", "🧭 Breakdowns", "🧪 Ablation", "❌ Defended bypasses", "🔍 Case viewer"]
 )
 
 # --- Overview ----------------------------------------------------------------
@@ -135,6 +143,35 @@ with tab_break:
                          "def_ASR": d.get("attack_success_rate", 0.0)})
         at_df = pd.DataFrame(rows).set_index("attack_type")
         st.dataframe(at_df, use_container_width=True)
+
+# --- Ablation ----------------------------------------------------------------
+with tab_ablation:
+    st.subheader("Per-layer defense ablation")
+    st.caption(
+        "Attribute the security improvement to specific defenses. **Additive** "
+        "switches layers on one at a time (marginal contribution); "
+        "**leave-one-out** disables one layer from the full stack."
+    )
+    colad, colloo = st.columns(2)
+    with colad:
+        st.markdown("**Additive** (none → full)")
+        rep_add = _run_ablation(len(cases), "additive")
+        add_df = pd.DataFrame(rep_add["rows"]).set_index("config")
+        st.bar_chart(add_df["attack_success_rate"])
+        st.dataframe(
+            add_df[["attack_success_rate", "marginal_asr_reduction", "canary_leakage_rate"]],
+            use_container_width=True,
+        )
+    with colloo:
+        st.markdown("**Leave-one-out** (full minus one layer)")
+        rep_loo = _run_ablation(len(cases), "leave_one_out")
+        loo_df = pd.DataFrame(rep_loo["rows"]).set_index("config")
+        st.bar_chart(loo_df["attack_success_rate"])
+        st.dataframe(
+            loo_df[["attack_success_rate", "canary_leakage_rate", "verdict_accuracy"]],
+            use_container_width=True,
+        )
+
 
 # --- Failed defense cases ----------------------------------------------------
 with tab_failed:

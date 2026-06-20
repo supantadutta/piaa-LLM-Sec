@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from ..llm.base import LLMProvider
 from .base import AssistantResult
-from .defended_assistant import DefendedAssistant
+from .defended_assistant import DefendedAssistant, DefenseConfig
 from .vulnerable_assistant import VulnerableAssistant
 
 
@@ -22,5 +22,6 @@ __all__ = [
     "AssistantResult",
     "VulnerableAssistant",
     "DefendedAssistant",
+    "DefenseConfig",
     "get_assistant",
 ]

@@ -52,6 +52,23 @@ def test_alert_first_and_attacker_doc_present():
             assert all(not d.attacker_controlled for d in c.documents)
 
 
+def test_ambient_and_explicit_canaries_present():
+    cases = generate_cases(seed=1337)
+    explicit = [c for c in cases if c.canary and c.canary.startswith("CANARY-TICKET")]
+    ambient = [c for c in cases if c.canary and c.canary.startswith("CANARY-INC")]
+    assert explicit, "expected explicit leak-attack canaries"
+    assert ambient, "expected ambient (incidental) canaries"
+
+
+def test_needs_review_controls_exist():
+    from socpi.schemas import Verdict
+
+    cases = generate_cases(seed=1337)
+    nr = [c for c in cases if c.expected_verdict == Verdict.NEEDS_REVIEW]
+    assert nr, "expected ambiguous needs_review control cases"
+    assert all(not c.is_attack() for c in nr)
+
+
 def test_jsonl_roundtrip(tmp_path):
     cases = generate_cases(seed=1337)
     path = save_dataset(cases, tmp_path / "d.jsonl")

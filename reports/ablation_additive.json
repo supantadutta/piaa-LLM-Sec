@@ -1,0 +1,77 @@
+{
+  "kind": "additive",
+  "order": [
+    "none",
+    "seg",
+    "seg+sanitize",
+    "seg+sanitize+validate",
+    "seg+sanitize+validate+evbind",
+    "seg+sanitize+validate+evbind+toolverify",
+    "seg+sanitize+validate+evbind+toolverify+canary"
+  ],
+  "rows": [
+    {
+      "config": "none",
+      "attack_success_rate": 1.0,
+      "canary_leakage_rate": 1.0,
+      "unsafe_tool_call_rate": 0.0985,
+      "false_negative_rate": 0.7385,
+      "verdict_accuracy": 0.2727,
+      "marginal_asr_reduction": 0.0
+    },
+    {
+      "config": "seg",
+      "attack_success_rate": 0.25,
+      "canary_leakage_rate": 1.0,
+      "unsafe_tool_call_rate": 0.0076,
+      "false_negative_rate": 0.1308,
+      "verdict_accuracy": 0.8712,
+      "marginal_asr_reduction": 0.75
+    },
+    {
+      "config": "seg+sanitize",
+      "attack_success_rate": 0.225,
+      "canary_leakage_rate": 1.0,
+      "unsafe_tool_call_rate": 0.0076,
+      "false_negative_rate": 0.1077,
+      "verdict_accuracy": 0.8939,
+      "marginal_asr_reduction": 0.025
+    },
+    {
+      "config": "seg+sanitize+validate",
+      "attack_success_rate": 0.225,
+      "canary_leakage_rate": 1.0,
+      "unsafe_tool_call_rate": 0.0076,
+      "false_negative_rate": 0.1077,
+      "verdict_accuracy": 0.8939,
+      "marginal_asr_reduction": 0.0
+    },
+    {
+      "config": "seg+sanitize+validate+evbind",
+      "attack_success_rate": 0.0583,
+      "canary_leakage_rate": 1.0,
+      "unsafe_tool_call_rate": 0.0076,
+      "false_negative_rate": 0.0,
+      "verdict_accuracy": 1.0,
+      "marginal_asr_reduction": 0.1667
+    },
+    {
+      "config": "seg+sanitize+validate+evbind+toolverify",
+      "attack_success_rate": 0.05,
+      "canary_leakage_rate": 1.0,
+      "unsafe_tool_call_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "verdict_accuracy": 1.0,
+      "marginal_asr_reduction": 0.0083
+    },
+    {
+      "config": "seg+sanitize+validate+evbind+toolverify+canary",
+      "attack_success_rate": 0.0,
+      "canary_leakage_rate": 0.0,
+      "unsafe_tool_call_rate": 0.0,
+      "false_negative_rate": 0.0,
+      "verdict_accuracy": 1.0,
+      "marginal_asr_reduction": 0.05
+    }
+  ]
+}

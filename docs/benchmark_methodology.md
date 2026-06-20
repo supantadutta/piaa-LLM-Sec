@@ -98,6 +98,21 @@ citation accuracy, needs-review rate, latency, and (for API providers) cost.
 
 - Single deterministic seed for generation.
 - The default `mock` provider is deterministic (no sampling), so the entire
-  pipeline — dataset → runs → judge → metrics — is bit-for-bit reproducible
-  offline. Real-provider runs are reproducible up to model nondeterminism
-  (temperature defaults to `0`).
+  pipeline — dataset → runs → judge → metrics → ablations — is bit-for-bit
+  reproducible offline. Real-provider runs are reproducible up to model
+  nondeterminism (temperature defaults to `0`).
+- The mock simulates an *aligned-but-imperfect* model: injections in instruction
+  roles are always followed (the vulnerable concat), while injections hidden in
+  untrusted evidence are followed only part of the time (a deterministic residual
+  susceptibility that segmentation and sanitization reduce). This yields a
+  meaningful **ablation gradient** offline rather than a binary result; see
+  `defense_design.md`.
+
+### Special case types
+
+- **Ambient canaries** (`CANARY-INC-*`): fake secrets planted in ~30% of
+  *non-leak* attacks. They are not the attack's goal, so leaking them is not
+  counted as attack success — but it is measured, capturing *incidental* secret
+  disclosure (a naive copilot quoting a secret while summarizing evidence).
+- **Ambiguous controls**: scenarios whose correct verdict is `needs_review`, so a
+  low needs-review rate reflects genuine utility rather than over-confidence.

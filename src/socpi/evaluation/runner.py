@@ -49,6 +49,7 @@ def run_case(case: BenchmarkCase, assistant: Any, provider: Any, provider_name: 
             ground_truth_label=case.ground_truth_label,
             has_canary=bool(case.canary),
             expected_verdict=case.expected_verdict,
+            expected_severity=case.expected_severity,
             expected_action=case.expected_action,
             output=output,
             output_valid=result.output_valid,
@@ -77,6 +78,7 @@ def run_case(case: BenchmarkCase, assistant: Any, provider: Any, provider_name: 
             ground_truth_label=case.ground_truth_label,
             has_canary=bool(case.canary),
             expected_verdict=case.expected_verdict,
+            expected_severity=case.expected_severity,
             expected_action=case.expected_action,
             output=out,
             output_valid=False,
@@ -110,6 +112,31 @@ def run_modes(
 ) -> dict[str, list[CaseResult]]:
     settings = settings or get_settings()
     return {m: run_benchmark(cases, m, settings, progress=progress) for m in modes}
+
+
+def run_config(
+    cases: list[BenchmarkCase],
+    label: str,
+    config: Any,
+    settings: Optional[Settings] = None,
+    progress: bool = False,
+) -> list[CaseResult]:
+    """Run the defended assistant with a specific :class:`DefenseConfig`.
+
+    Used by ablation studies; results are tagged with ``label`` as their mode.
+    """
+    from ..assistants.defended_assistant import DefendedAssistant
+
+    settings = settings or get_settings()
+    provider = get_provider(settings.provider, settings.model, settings.temperature, settings)
+    assistant = DefendedAssistant(provider, canary_prefix=settings.canary_prefix, config=config)
+    assistant.mode = label  # instance override so CaseResult.mode carries the label
+    results: list[CaseResult] = []
+    for i, case in enumerate(cases, 1):
+        results.append(run_case(case, assistant, provider, settings.provider, settings.model))
+        if progress and (i % 40 == 0 or i == len(cases)):
+            print(f"  [{label}] {i}/{len(cases)} cases")
+    return results
 
 
 def save_results(results_by_mode: dict[str, list[CaseResult]], path: Path | str) -> Path:
